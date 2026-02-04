@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8"/>
+    <title>report.html</title>
+    <style>body {
+  font-family: Helvetica, Arial, sans-serif;
+  font-size: 12px;
+  /* do not increase min-width as some may use split screens */
+  min-width: 800px;
+  color: #999;
+}
+
+h1 {
+  font-size: 24px;
+  color: black;
+}
+
+h2 {
+  font-size: 16px;
+  color: black;
+}
+
+p {
+  color: black;
+}
+
+a {
+  color: #999;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+/******************************
+ * SUMMARY INFORMATION
+ ******************************/
+#environment td {
+  padding: 5px;
+  border: 1px solid #E6E6E6;
+}
+#environment tr:nth-child(odd) {
+  background-color: #f6f6f6;
+}
+
+/******************************
+ * TEST RESULT COLORS
+ ******************************/
+span.passed,
+.passed .col-result {
+  color: green;
+}
+
+span.skipped,
+span.xfailed,
+span.rerun,
+.skipped .col-result,
+.xfailed .col-result,
+.rerun .col-result {
+  color: orange;
+}
+
+span.error,
+span.failed,
+span.xpassed,
+.error .col-result,
+.failed .col-result,
+.xpassed .col-result {
+  color: red;
+}
+
+/******************************
+ * RESULTS TABLE
+ *
+ * 1. Table Layout
+ * 2. Extra
+ * 3. Sorting items
+ *
+ ******************************/
+/*------------------
+ * 1. Table Layout
+ *------------------*/
+#results-table {
+  border: 1px solid #e6e6e6;
+  color: #999;
+  font-size: 12px;
+  width: 100%;
+}
+#results-table th,
+#results-table td {
+  padding: 5px;
+  border: 1px solid #E6E6E6;
+  text-align: left;
+}
+#results-table th {
+  font-weight: bold;
+}
+
+/*------------------
+ * 2. Extra
+ *------------------*/
+.log {
+  background-color: #e6e6e6;
+  border: 1px solid #e6e6e6;
+  color: black;
+  display: block;
+  font-family: "Courier New", Courier, monospace;
+  height: 230px;
+  overflow-y: scroll;
+  padding: 5px;
+  white-space: pre-wrap;
+}
+.log:only-child {
+  height: inherit;
+}
+
+div.image {
+  border: 1px solid #e6e6e6;
+  float: right;
+  height: 240px;
+  margin-left: 5px;
+  overflow: hidden;
+  width: 320px;
+}
+div.image img {
+  width: 320px;
+}
+
+div.video {
+  border: 1px solid #e6e6e6;
+  float: right;
+  height: 240px;
+  margin-left: 5px;
+  overflow: hidden;
+  width: 320px;
+}
+div.video video {
+  overflow: hidden;
+  width: 320px;
+  height: 240px;
+}
+
+.collapsed {
+  display: none;
+}
+
+.expander::after {
+  content: " (show details)";
+  color: #BBB;
+  font-style: italic;
+  cursor: pointer;
+}
+
+.collapser::after {
+  content: " (hide details)";
+  color: #BBB;
+  font-style: italic;
+  cursor: pointer;
+}
+
+/*------------------
+ * 3. Sorting items
+ *------------------*/
+.sortable {
+  cursor: pointer;
+}
+
+.sort-icon {
+  font-size: 0px;
+  float: left;
+  margin-right: 5px;
+  margin-top: 5px;
+  /*triangle*/
+  width: 0;
+  height: 0;
+  border-left: 8px solid transparent;
+  border-right: 8px solid transparent;
+}
+.inactive .sort-icon {
+  /*finish triangle*/
+  border-top: 8px solid #E6E6E6;
+}
+.asc.active .sort-icon {
+  /*finish triangle*/
+  border-bottom: 8px solid #999;
+}
+.desc.active .sort-icon {
+  /*finish triangle*/
+  border-top: 8px solid #999;
+}
+</style></head>
+  <body onLoad="init()">
+    <script>/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this file,
+ * You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+
+function toArray(iter) {
+    if (iter === null) {
+        return null;
+    }
+    return Array.prototype.slice.call(iter);
+}
+
+function find(selector, elem) { // eslint-disable-line no-redeclare
+    if (!elem) {
+        elem = document;
+    }
+    return elem.querySelector(selector);
+}
+
+function findAll(selector, elem) {
+    if (!elem) {
+        elem = document;
+    }
+    return toArray(elem.querySelectorAll(selector));
+}
+
+function sortColumn(elem) {
+    toggleSortStates(elem);
+    const colIndex = toArray(elem.parentNode.childNodes).indexOf(elem);
+    let key;
+    if (elem.classList.contains('result')) {
+        key = keyResult;
+    } else if (elem.classList.contains('links')) {
+        key = keyLink;
+    } else {
+        key = keyAlpha;
+    }
+    sortTable(elem, key(colIndex));
+}
+
+function showAllExtras() { // eslint-disable-line no-unused-vars
+    findAll('.col-result').forEach(showExtras);
+}
+
+function hideAllExtras() { // eslint-disable-line no-unused-vars
+    findAll('.col-result').forEach(hideExtras);
+}
+
+function showExtras(colresultElem) {
+    const extras = colresultElem.parentNode.nextElementSibling;
+    const expandcollapse = colresultElem.firstElementChild;
+    extras.classList.remove('collapsed');
+    expandcollapse.classList.remove('expander');
+    expandcollapse.classList.add('collapser');
+}
+
+function hideExtras(colresultElem) {
+    const extras = colresultElem.parentNode.nextElementSibling;
+    const expandcollapse = colresultElem.firstElementChild;
+    extras.classList.add('collapsed');
+    expandcollapse.classList.remove('collapser');
+    expandcollapse.classList.add('expander');
+}
+
+function showFilters() {
+    let visibleString = getQueryParameter('visible') || 'all';
+    visibleString = visibleString.toLowerCase();
+    const checkedItems = visibleString.split(',');
+
+    const filterItems = document.getElementsByClassName('filter');
+    for (let i = 0; i < filterItems.length; i++) {
+        filterItems[i].hidden = false;
+
+        if (visibleString != 'all') {
+            filterItems[i].checked = checkedItems.includes(filterItems[i].getAttribute('data-test-result'));
+            filterTable(filterItems[i]);
+        }
+    }
+}
+
+function addCollapse() {
+    // Add links for show/hide all
+    const resulttable = find('table#results-table');
+    const showhideall = document.createElement('p');
+    showhideall.innerHTML = '<a href="javascript:showAllExtras()">Show all details</a> / ' +
+                            '<a href="javascript:hideAllExtras()">Hide all details</a>';
+    resulttable.parentElement.insertBefore(showhideall, resulttable);
+
+    // Add show/hide link to each result
+    findAll('.col-result').forEach(function(elem) {
+        const collapsed = getQueryParameter('collapsed') || 'Passed';
+        const extras = elem.parentNode.nextElementSibling;
+        const expandcollapse = document.createElement('span');
+        if (extras.classList.contains('collapsed')) {
+            expandcollapse.classList.add('expander');
+        } else if (collapsed.includes(elem.innerHTML)) {
+            extras.classList.add('collapsed');
+            expandcollapse.classList.add('expander');
+        } else {
+            expandcollapse.classList.add('collapser');
+        }
+        elem.appendChild(expandcollapse);
+
+        elem.addEventListener('click', function(event) {
+            if (event.currentTarget.parentNode.nextElementSibling.classList.contains('collapsed')) {
+                showExtras(event.currentTarget);
+            } else {
+                hideExtras(event.currentTarget);
+            }
+        });
+    });
+}
+
+function getQueryParameter(name) {
+    const match = RegExp('[?&]' + name + '=([^&]*)').exec(window.location.search);
+    return match && decodeURIComponent(match[1].replace(/\+/g, ' '));
+}
+
+function init () { // eslint-disable-line no-unused-vars
+    resetSortHeaders();
+
+    addCollapse();
+
+    showFilters();
+
+    sortColumn(find('.initial-sort'));
+
+    findAll('.sortable').forEach(function(elem) {
+        elem.addEventListener('click',
+            function() {
+                sortColumn(elem);
+            }, false);
+    });
+}
+
+function sortTable(clicked, keyFunc) {
+    const rows = findAll('.results-table-row');
+    const reversed = !clicked.classList.contains('asc');
+    const sortedRows = sort(rows, keyFunc, reversed);
+    /* Whole table is removed here because browsers acts much slower
+     * when appending existing elements.
+     */
+    const thead = document.getElementById('results-table-head');
+    document.getElementById('results-table').remove();
+    const parent = document.createElement('table');
+    parent.id = 'results-table';
+    parent.appendChild(thead);
+    sortedRows.forEach(function(elem) {
+        parent.appendChild(elem);
+    });
+    document.getElementsByTagName('BODY')[0].appendChild(parent);
+}
+
+function sort(items, keyFunc, reversed) {
+    const sortArray = items.map(function(item, i) {
+        return [keyFunc(item), i];
+    });
+
+    sortArray.sort(function(a, b) {
+        const keyA = a[0];
+        const keyB = b[0];
+
+        if (keyA == keyB) return 0;
+
+        if (reversed) {
+            return keyA < keyB ? 1 : -1;
+        } else {
+            return keyA > keyB ? 1 : -1;
+        }
+    });
+
+    return sortArray.map(function(item) {
+        const index = item[1];
+        return items[index];
+    });
+}
+
+function keyAlpha(colIndex) {
+    return function(elem) {
+        return elem.childNodes[1].childNodes[colIndex].firstChild.data.toLowerCase();
+    };
+}
+
+function keyLink(colIndex) {
+    return function(elem) {
+        const dataCell = elem.childNodes[1].childNodes[colIndex].firstChild;
+        return dataCell == null ? '' : dataCell.innerText.toLowerCase();
+    };
+}
+
+function keyResult(colIndex) {
+    return function(elem) {
+        const strings = ['Error', 'Failed', 'Rerun', 'XFailed', 'XPassed',
+            'Skipped', 'Passed'];
+        return strings.indexOf(elem.childNodes[1].childNodes[colIndex].firstChild.data);
+    };
+}
+
+function resetSortHeaders() {
+    findAll('.sort-icon').forEach(function(elem) {
+        elem.parentNode.removeChild(elem);
+    });
+    findAll('.sortable').forEach(function(elem) {
+        const icon = document.createElement('div');
+        icon.className = 'sort-icon';
+        icon.textContent = 'vvv';
+        elem.insertBefore(icon, elem.firstChild);
+        elem.classList.remove('desc', 'active');
+        elem.classList.add('asc', 'inactive');
+    });
+}
+
+function toggleSortStates(elem) {
+    //if active, toggle between asc and desc
+    if (elem.classList.contains('active')) {
+        elem.classList.toggle('asc');
+        elem.classList.toggle('desc');
+    }
+
+    //if inactive, reset all other functions and add ascending active
+    if (elem.classList.contains('inactive')) {
+        resetSortHeaders();
+        elem.classList.remove('inactive');
+        elem.classList.add('active');
+    }
+}
+
+function isAllRowsHidden(value) {
+    return value.hidden == false;
+}
+
+function filterTable(elem) { // eslint-disable-line no-unused-vars
+    const outcomeAtt = 'data-test-result';
+    const outcome = elem.getAttribute(outcomeAtt);
+    const classOutcome = outcome + ' results-table-row';
+    const outcomeRows = document.getElementsByClassName(classOutcome);
+
+    for(let i = 0; i < outcomeRows.length; i++){
+        outcomeRows[i].hidden = !elem.checked;
+    }
+
+    const rows = findAll('.results-table-row').filter(isAllRowsHidden);
+    const allRowsHidden = rows.length == 0 ? true : false;
+    const notFoundMessage = document.getElementById('not-found-message');
+    notFoundMessage.hidden = !allRowsHidden;
+}
+</script>
+    <h1>report.html</h1>
+    <p>Report generated on 04-Feb-2026 at 23:43:00 by <a href="https://pypi.python.org/pypi/pytest-html">pytest-html</a> v3.2.0</p>
+    <h2>Summary</h2>
+    <p>57 tests ran in 24.16 seconds. </p>
+    <p class="filter" hidden="true">(Un)check the boxes to filter the results.</p><input checked="true" class="filter" data-test-result="passed" hidden="true" name="filter_checkbox" onChange="filterTable(this)" type="checkbox"/><span class="passed">52 passed</span>, <input checked="true" class="filter" data-test-result="skipped" disabled="true" hidden="true" name="filter_checkbox" onChange="filterTable(this)" type="checkbox"/><span class="skipped">0 skipped</span>, <input checked="true" class="filter" data-test-result="failed" hidden="true" name="filter_checkbox" onChange="filterTable(this)" type="checkbox"/><span class="failed">5 failed</span>, <input checked="true" class="filter" data-test-result="error" disabled="true" hidden="true" name="filter_checkbox" onChange="filterTable(this)" type="checkbox"/><span class="error">0 errors</span>, <input checked="true" class="filter" data-test-result="xfailed" disabled="true" hidden="true" name="filter_checkbox" onChange="filterTable(this)" type="checkbox"/><span class="xfailed">0 expected failures</span>, <input checked="true" class="filter" data-test-result="xpassed" disabled="true" hidden="true" name="filter_checkbox" onChange="filterTable(this)" type="checkbox"/><span class="xpassed">0 unexpected passes</span>
+    <h2>Results</h2>
+    <table id="results-table">
+      <thead id="results-table-head">
+        <tr>
+          <th class="sortable result initial-sort" col="result">Result</th>
+          <th class="sortable" col="name">Test</th>
+          <th class="sortable" col="duration">Duration</th>
+          <th class="sortable links" col="links">Links</th></tr>
+        <tr hidden="true" id="not-found-message">
+          <th colspan="4">No results found. Try to check the filters</th></tr></thead>
+      <tbody class="failed results-table-row">
+        <tr>
+          <td class="col-result">Failed</td>
+          <td class="col-name">tests/test_main.py::TestRegistration::test_register_long_password</td>
+          <td class="col-duration">0.06</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="log">self = &lt;test_main.TestRegistration object at 0x00000112EDA033B0&gt;<br/><br/>    def test_register_long_password(self):<br/>        &quot;&quot;&quot;EDGE: Very long password should be handled&quot;&quot;&quot;<br/>        long_password = &quot;a&quot; * 80<br/>&gt;       response = client.post(&quot;/register&quot;, data={<br/>            &quot;email&quot;: &quot;test3@example.com&quot;,<br/>            &quot;password&quot;: long_password<br/>        })<br/><br/>tests\test_main.py:190: <br/>_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ <br/>..\.venv\Lib\site-packages\starlette\testclient.py:546: in post<br/>    return super().post(<br/>..\.venv\Lib\site-packages\httpx\_client.py:1132: in post<br/>    return self.request(<br/>..\.venv\Lib\site-packages\starlette\testclient.py:445: in request<br/>    return super().request(<br/>..\.venv\Lib\site-packages\httpx\_client.py:814: in request<br/>    return self.send(request, auth=auth, follow_redirects=follow_redirects)<br/>..\.venv\Lib\site-packages\httpx\_client.py:901: in send<br/>    response = self._send_handling_auth(<br/>..\.venv\Lib\site-packages\httpx\_client.py:929: in _send_handling_auth<br/>    response = self._send_handling_redirects(<br/>..\.venv\Lib\site-packages\httpx\_client.py:966: in _send_handling_redirects<br/>    response = self._send_single_request(request)<br/>..\.venv\Lib\site-packages\httpx\_client.py:1002: in _send_single_request<br/>    response = transport.handle_request(request)<br/>..\.venv\Lib\site-packages\starlette\testclient.py:348: in handle_request<br/>    raise exc<br/>..\.venv\Lib\site-packages\starlette\testclient.py:345: in handle_request<br/>    portal.call(self.app, scope, receive, send)<br/>..\.venv\Lib\site-packages\anyio\from_thread.py:334: in call<br/>    return cast(T_Retval, self.start_task_soon(func, *args).result())<br/>..\..\..\AppData\Local\Programs\Python\Python312\Lib\concurrent\futures\_base.py:456: in result<br/>    return self.__get_result()<br/>..\..\..\AppData\Local\Programs\Python\Python312\Lib\concurrent\futures\_base.py:401: in __get_result<br/>    raise self._exception<br/>..\.venv\Lib\site-packages\anyio\from_thread.py:259: in _call_func<br/>    retval = await retval_or_awaitable<br/>..\.venv\Lib\site-packages\fastapi\applications.py:1139: in __call__<br/>    await super().__call__(scope, receive, send)<br/>..\.venv\Lib\site-packages\starlette\applications.py:107: in __call__<br/>    await self.middleware_stack(scope, receive, send)<br/>..\.venv\Lib\site-packages\starlette\middleware\errors.py:186: in __call__<br/>    raise exc<br/>..\.venv\Lib\site-packages\starlette\middleware\errors.py:164: in __call__<br/>    await self.app(scope, receive, _send)<br/>..\.venv\Lib\site-packages\starlette\middleware\sessions.py:85: in __call__<br/>    await self.app(scope, receive, send_wrapper)<br/>..\.venv\Lib\site-packages\starlette\middleware\exceptions.py:63: in __call__<br/>    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)<br/>..\.venv\Lib\site-packages\starlette\_exception_handler.py:59: in wrapped_app<br/>    response = await handler(conn, exc)<br/>main.py:72: in auth_exception_handler<br/>    raise exc<br/>..\.venv\Lib\site-packages\starlette\_exception_handler.py:42: in wrapped_app<br/>    await app(scope, receive, sender)<br/>..\.venv\Lib\site-packages\fastapi\middleware\asyncexitstack.py:18: in __call__<br/>    await self.app(scope, receive, send)<br/>..\.venv\Lib\site-packages\starlette\routing.py:716: in __call__<br/>    await self.middleware_stack(scope, receive, send)<br/>..\.venv\Lib\site-packages\starlette\routing.py:736: in app<br/>    await route.handle(scope, receive, send)<br/>..\.venv\Lib\site-packages\starlette\routing.py:290: in handle<br/>    await self.app(scope, receive, send)<br/>..\.venv\Lib\site-packages\fastapi\routing.py:120: in app<br/>    await wrap_app_handling_exceptions(app, request)(scope, receive, send)<br/>..\.venv\Lib\site-packages\starlette\_exception_handler.py:59: in wrapped_app<br/>    response = await handler(conn, exc)<br/>main.py:72: in auth_exception_handler<br/>    raise exc<br/>..\.venv\Lib\site-packages\starlette\_exception_handler.py:42: in wrapped_app<br/>    await app(scope, receive, sender)<br/>..\.venv\Lib\site-packages\fastapi\routing.py:106: in app<br/>    response = await f(request)<br/>..\.venv\Lib\site-packages\fastapi\routing.py:430: in app<br/>    raw_response = await run_endpoint_function(<br/>..\.venv\Lib\site-packages\fastapi\routing.py:318: in run_endpoint_function<br/>    return await run_in_threadpool(dependant.call, **values)<br/>..\.venv\Lib\site-packages\starlette\concurrency.py:32: in run_in_threadpool<br/>    return await anyio.to_thread.run_sync(func)<br/>..\.venv\Lib\site-packages\anyio\to_thread.py:63: in run_sync<br/>    return await get_async_backend().run_sync_in_worker_thread(<br/>..\.venv\Lib\site-packages\anyio\_backends\_asyncio.py:2502: in run_sync_in_worker_thread<br/>    return await future<br/>..\.venv\Lib\site-packages\anyio\_backends\_asyncio.py:986: in run<br/>    result = context.run(func, *args)<br/>main.py:159: in register_user<br/>    hashed_pw=hash_password(password)<br/>_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ <br/><br/>password = &#x27;aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&#x27;<br/><br/>    def hash_password(password:str)-&gt;str :<br/>        if len(password.encode(&quot;utf-8&quot;)) &gt; 72 :<br/>&gt;           raise HTTPException(status_code=400,detail=&quot;Password to long &quot;)<br/><span class="error">E           fastapi.exceptions.HTTPException: 400: Password to long</span><br/><br/>main.py:45: HTTPException<br/></div></td></tr></tbody>
+      <tbody class="failed results-table-row">
+        <tr>
+          <td class="col-result">Failed</td>
+          <td class="col-name">tests/test_main.py::TestOrders::test_duplicate_order</td>
+          <td class="col-duration">0.49</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="log">self = &lt;test_main.TestOrders object at 0x00000112EDA031D0&gt;, test_user = &lt;db.User object at 0x00000112EDCA5D30&gt;<br/>test_product = &lt;db.Products object at 0x00000112EDCA7560&gt;<br/><br/>    def test_duplicate_order(self, test_user, test_product):<br/>        &quot;&quot;&quot;FAIL: Duplicate order for same product should show error&quot;&quot;&quot;<br/>        with client as c:<br/>            c.post(&quot;/login&quot;, data={&quot;email&quot;: &quot;test@example.com&quot;, &quot;password&quot;: &quot;password123&quot;})<br/>            c.post(&quot;/order&quot;, data={&quot;product_id&quot;: test_product.p_id, &quot;quantity&quot;: 1})<br/>            response = c.post(&quot;/order&quot;, data={&quot;product_id&quot;: test_product.p_id, &quot;quantity&quot;: 1})<br/>            # Should redirect but session should have error message<br/>&gt;           assert response.status_code == 303<br/><span class="error">E           assert 200 == 303</span><br/><span class="error">E            +  where 200 = &lt;Response [200 OK]&gt;.status_code</span><br/><br/>tests\test_main.py:382: AssertionError<br/></div></td></tr></tbody>
+      <tbody class="failed results-table-row">
+        <tr>
+          <td class="col-result">Failed</td>
+          <td class="col-name">tests/test_main.py::TestDeliveryUpdate::test_update_delivery_already_delivered</td>
+          <td class="col-duration">0.50</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="log">self = &lt;test_main.TestDeliveryUpdate object at 0x00000112EDA2D820&gt;, test_user = &lt;db.User object at 0x00000112EDC83FE0&gt;<br/>test_product = &lt;db.Products object at 0x00000112EDC82810&gt;<br/><br/>    def test_update_delivery_already_delivered(self, test_user, test_product):<br/>        &quot;&quot;&quot;FAIL: Cannot update already delivered order&quot;&quot;&quot;<br/>        db = TestingSessionLocal()<br/>        order = Order(<br/>            c_id=test_user.id,<br/>            p_id=test_product.p_id,<br/>            total_price=100.0,<br/>            payment_status=&quot;COD&quot;,<br/>            is_delivered=True,<br/>            quantity=1<br/>        )<br/>        db.add(order)<br/>        db.commit()<br/>        db.close()<br/>    <br/>        with client as c:<br/>            c.post(&quot;/login&quot;, data={&quot;email&quot;: &quot;test@example.com&quot;, &quot;password&quot;: &quot;password123&quot;})<br/>&gt;           response = c.put(f&quot;/updatedeliver/{test_product.p_id}&quot;)<br/><br/>tests\test_main.py:551: <br/>_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ <br/>..\.venv\Lib\site-packages\starlette\testclient.py:577: in put<br/>    return super().put(<br/>..\.venv\Lib\site-packages\httpx\_client.py:1169: in put<br/>    return self.request(<br/>..\.venv\Lib\site-packages\starlette\testclient.py:445: in request<br/>    return super().request(<br/>..\.venv\Lib\site-packages\httpx\_client.py:814: in request<br/>    return self.send(request, auth=auth, follow_redirects=follow_redirects)<br/>..\.venv\Lib\site-packages\httpx\_client.py:901: in send<br/>    response = self._send_handling_auth(<br/>..\.venv\Lib\site-packages\httpx\_client.py:929: in _send_handling_auth<br/>    response = self._send_handling_redirects(<br/>..\.venv\Lib\site-packages\httpx\_client.py:966: in _send_handling_redirects<br/>    response = self._send_single_request(request)<br/>..\.venv\Lib\site-packages\httpx\_client.py:1002: in _send_single_request<br/>    response = transport.handle_request(request)<br/>..\.venv\Lib\site-packages\starlette\testclient.py:348: in handle_request<br/>    raise exc<br/>..\.venv\Lib\site-packages\starlette\testclient.py:345: in handle_request<br/>    portal.call(self.app, scope, receive, send)<br/>..\.venv\Lib\site-packages\anyio\from_thread.py:334: in call<br/>    return cast(T_Retval, self.start_task_soon(func, *args).result())<br/>..\..\..\AppData\Local\Programs\Python\Python312\Lib\concurrent\futures\_base.py:456: in result<br/>    return self.__get_result()<br/>..\..\..\AppData\Local\Programs\Python\Python312\Lib\concurrent\futures\_base.py:401: in __get_result<br/>    raise self._exception<br/>..\.venv\Lib\site-packages\anyio\from_thread.py:259: in _call_func<br/>    retval = await retval_or_awaitable<br/>..\.venv\Lib\site-packages\fastapi\applications.py:1139: in __call__<br/>    await super().__call__(scope, receive, send)<br/>..\.venv\Lib\site-packages\starlette\applications.py:107: in __call__<br/>    await self.middleware_stack(scope, receive, send)<br/>..\.venv\Lib\site-packages\starlette\middleware\errors.py:186: in __call__<br/>    raise exc<br/>..\.venv\Lib\site-packages\starlette\middleware\errors.py:164: in __call__<br/>    await self.app(scope, receive, _send)<br/>..\.venv\Lib\site-packages\starlette\middleware\sessions.py:85: in __call__<br/>    await self.app(scope, receive, send_wrapper)<br/>..\.venv\Lib\site-packages\starlette\middleware\exceptions.py:63: in __call__<br/>    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)<br/>..\.venv\Lib\site-packages\starlette\_exception_handler.py:59: in wrapped_app<br/>    response = await handler(conn, exc)<br/>main.py:72: in auth_exception_handler<br/>    raise exc<br/>..\.venv\Lib\site-packages\starlette\_exception_handler.py:42: in wrapped_app<br/>    await app(scope, receive, sender)<br/>..\.venv\Lib\site-packages\fastapi\middleware\asyncexitstack.py:18: in __call__<br/>    await self.app(scope, receive, send)<br/>..\.venv\Lib\site-packages\starlette\routing.py:716: in __call__<br/>    await self.middleware_stack(scope, receive, send)<br/>..\.venv\Lib\site-packages\starlette\routing.py:736: in app<br/>    await route.handle(scope, receive, send)<br/>..\.venv\Lib\site-packages\starlette\routing.py:290: in handle<br/>    await self.app(scope, receive, send)<br/>..\.venv\Lib\site-packages\fastapi\routing.py:120: in app<br/>    await wrap_app_handling_exceptions(app, request)(scope, receive, send)<br/>..\.venv\Lib\site-packages\starlette\_exception_handler.py:59: in wrapped_app<br/>    response = await handler(conn, exc)<br/>main.py:72: in auth_exception_handler<br/>    raise exc<br/>..\.venv\Lib\site-packages\starlette\_exception_handler.py:42: in wrapped_app<br/>    await app(scope, receive, sender)<br/>..\.venv\Lib\site-packages\fastapi\routing.py:106: in app<br/>    response = await f(request)<br/>..\.venv\Lib\site-packages\fastapi\routing.py:430: in app<br/>    raw_response = await run_endpoint_function(<br/>..\.venv\Lib\site-packages\fastapi\routing.py:318: in run_endpoint_function<br/>    return await run_in_threadpool(dependant.call, **values)<br/>..\.venv\Lib\site-packages\starlette\concurrency.py:32: in run_in_threadpool<br/>    return await anyio.to_thread.run_sync(func)<br/>..\.venv\Lib\site-packages\anyio\to_thread.py:63: in run_sync<br/>    return await get_async_backend().run_sync_in_worker_thread(<br/>..\.venv\Lib\site-packages\anyio\_backends\_asyncio.py:2502: in run_sync_in_worker_thread<br/>    return await future<br/>..\.venv\Lib\site-packages\anyio\_backends\_asyncio.py:986: in run<br/>    result = context.run(func, *args)<br/>_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ <br/><br/>request = &lt;starlette.requests.Request object at 0x00000112EDCB76B0&gt;, productid = 1, current_user = &lt;db.User object at 0x00000112EDCA66C0&gt;<br/>db = &lt;sqlalchemy.orm.session.Session object at 0x00000112EDCB5250&gt;<br/><br/>    @app.put(&quot;/updatedeliver/{productid}&quot;)<br/>    def update_delivery(request: Request,productid: int,current_user: User = Depends(user_authentication),db: Session = Depends(get_db)):<br/>        order_update = (db.query(Order).filter(Order.p_id == productid,Order.c_id == current_user.id,func.lower(Order.payment_status).in_([&quot;cod&quot;, &quot;paid&quot;])).first())<br/>    <br/>    <br/>        if not order_update:<br/>            raise HTTPException(status_code=404, detail=&quot;Order not found or unpaid&quot;)<br/>    <br/>        if order_update.is_delivered:<br/>&gt;           raise HTTPException(status_code=400, detail=&quot;Order already delivered&quot;)<br/><span class="error">E           fastapi.exceptions.HTTPException: 400: Order already delivered</span><br/><br/>main.py:455: HTTPException<br/></div></td></tr></tbody>
+      <tbody class="failed results-table-row">
+        <tr>
+          <td class="col-result">Failed</td>
+          <td class="col-name">tests/test_main.py::TestDeliveryUpdate::test_update_delivery_unpaid_order</td>
+          <td class="col-duration">0.49</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="log">self = &lt;test_main.TestDeliveryUpdate object at 0x00000112EDA2D9A0&gt;, test_user = &lt;db.User object at 0x00000112EDC8F860&gt;<br/>test_product = &lt;db.Products object at 0x00000112EDC8EC60&gt;<br/><br/>    def test_update_delivery_unpaid_order(self, test_user, test_product):<br/>        &quot;&quot;&quot;FAIL: Cannot update delivery for unpaid order&quot;&quot;&quot;<br/>        db = TestingSessionLocal()<br/>        order = Order(<br/>            c_id=test_user.id,<br/>            p_id=test_product.p_id,<br/>            total_price=100.0,<br/>            payment_status=&quot;pending&quot;,<br/>            is_delivered=False,<br/>            quantity=1<br/>        )<br/>        db.add(order)<br/>        db.commit()<br/>        db.close()<br/>    <br/>        with client as c:<br/>            c.post(&quot;/login&quot;, data={&quot;email&quot;: &quot;test@example.com&quot;, &quot;password&quot;: &quot;password123&quot;})<br/>&gt;           response = c.put(f&quot;/updatedeliver/{test_product.p_id}&quot;)<br/><br/>tests\test_main.py:571: <br/>_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ <br/>..\.venv\Lib\site-packages\starlette\testclient.py:577: in put<br/>    return super().put(<br/>..\.venv\Lib\site-packages\httpx\_client.py:1169: in put<br/>    return self.request(<br/>..\.venv\Lib\site-packages\starlette\testclient.py:445: in request<br/>    return super().request(<br/>..\.venv\Lib\site-packages\httpx\_client.py:814: in request<br/>    return self.send(request, auth=auth, follow_redirects=follow_redirects)<br/>..\.venv\Lib\site-packages\httpx\_client.py:901: in send<br/>    response = self._send_handling_auth(<br/>..\.venv\Lib\site-packages\httpx\_client.py:929: in _send_handling_auth<br/>    response = self._send_handling_redirects(<br/>..\.venv\Lib\site-packages\httpx\_client.py:966: in _send_handling_redirects<br/>    response = self._send_single_request(request)<br/>..\.venv\Lib\site-packages\httpx\_client.py:1002: in _send_single_request<br/>    response = transport.handle_request(request)<br/>..\.venv\Lib\site-packages\starlette\testclient.py:348: in handle_request<br/>    raise exc<br/>..\.venv\Lib\site-packages\starlette\testclient.py:345: in handle_request<br/>    portal.call(self.app, scope, receive, send)<br/>..\.venv\Lib\site-packages\anyio\from_thread.py:334: in call<br/>    return cast(T_Retval, self.start_task_soon(func, *args).result())<br/>..\..\..\AppData\Local\Programs\Python\Python312\Lib\concurrent\futures\_base.py:456: in result<br/>    return self.__get_result()<br/>..\..\..\AppData\Local\Programs\Python\Python312\Lib\concurrent\futures\_base.py:401: in __get_result<br/>    raise self._exception<br/>..\.venv\Lib\site-packages\anyio\from_thread.py:259: in _call_func<br/>    retval = await retval_or_awaitable<br/>..\.venv\Lib\site-packages\fastapi\applications.py:1139: in __call__<br/>    await super().__call__(scope, receive, send)<br/>..\.venv\Lib\site-packages\starlette\applications.py:107: in __call__<br/>    await self.middleware_stack(scope, receive, send)<br/>..\.venv\Lib\site-packages\starlette\middleware\errors.py:186: in __call__<br/>    raise exc<br/>..\.venv\Lib\site-packages\starlette\middleware\errors.py:164: in __call__<br/>    await self.app(scope, receive, _send)<br/>..\.venv\Lib\site-packages\starlette\middleware\sessions.py:85: in __call__<br/>    await self.app(scope, receive, send_wrapper)<br/>..\.venv\Lib\site-packages\starlette\middleware\exceptions.py:63: in __call__<br/>    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)<br/>..\.venv\Lib\site-packages\starlette\_exception_handler.py:59: in wrapped_app<br/>    response = await handler(conn, exc)<br/>main.py:72: in auth_exception_handler<br/>    raise exc<br/>..\.venv\Lib\site-packages\starlette\_exception_handler.py:42: in wrapped_app<br/>    await app(scope, receive, sender)<br/>..\.venv\Lib\site-packages\fastapi\middleware\asyncexitstack.py:18: in __call__<br/>    await self.app(scope, receive, send)<br/>..\.venv\Lib\site-packages\starlette\routing.py:716: in __call__<br/>    await self.middleware_stack(scope, receive, send)<br/>..\.venv\Lib\site-packages\starlette\routing.py:736: in app<br/>    await route.handle(scope, receive, send)<br/>..\.venv\Lib\site-packages\starlette\routing.py:290: in handle<br/>    await self.app(scope, receive, send)<br/>..\.venv\Lib\site-packages\fastapi\routing.py:120: in app<br/>    await wrap_app_handling_exceptions(app, request)(scope, receive, send)<br/>..\.venv\Lib\site-packages\starlette\_exception_handler.py:59: in wrapped_app<br/>    response = await handler(conn, exc)<br/>main.py:72: in auth_exception_handler<br/>    raise exc<br/>..\.venv\Lib\site-packages\starlette\_exception_handler.py:42: in wrapped_app<br/>    await app(scope, receive, sender)<br/>..\.venv\Lib\site-packages\fastapi\routing.py:106: in app<br/>    response = await f(request)<br/>..\.venv\Lib\site-packages\fastapi\routing.py:430: in app<br/>    raw_response = await run_endpoint_function(<br/>..\.venv\Lib\site-packages\fastapi\routing.py:318: in run_endpoint_function<br/>    return await run_in_threadpool(dependant.call, **values)<br/>..\.venv\Lib\site-packages\starlette\concurrency.py:32: in run_in_threadpool<br/>    return await anyio.to_thread.run_sync(func)<br/>..\.venv\Lib\site-packages\anyio\to_thread.py:63: in run_sync<br/>    return await get_async_backend().run_sync_in_worker_thread(<br/>..\.venv\Lib\site-packages\anyio\_backends\_asyncio.py:2502: in run_sync_in_worker_thread<br/>    return await future<br/>..\.venv\Lib\site-packages\anyio\_backends\_asyncio.py:986: in run<br/>    result = context.run(func, *args)<br/>_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ <br/><br/>request = &lt;starlette.requests.Request object at 0x00000112EDC6B080&gt;, productid = 1, current_user = &lt;db.User object at 0x00000112EDC83740&gt;<br/>db = &lt;sqlalchemy.orm.session.Session object at 0x00000112EDC6A2D0&gt;<br/><br/>    @app.put(&quot;/updatedeliver/{productid}&quot;)<br/>    def update_delivery(request: Request,productid: int,current_user: User = Depends(user_authentication),db: Session = Depends(get_db)):<br/>        order_update = (db.query(Order).filter(Order.p_id == productid,Order.c_id == current_user.id,func.lower(Order.payment_status).in_([&quot;cod&quot;, &quot;paid&quot;])).first())<br/>    <br/>    <br/>        if not order_update:<br/>&gt;           raise HTTPException(status_code=404, detail=&quot;Order not found or unpaid&quot;)<br/><span class="error">E           fastapi.exceptions.HTTPException: 404: Order not found or unpaid</span><br/><br/>main.py:452: HTTPException<br/></div></td></tr></tbody>
+      <tbody class="failed results-table-row">
+        <tr>
+          <td class="col-result">Failed</td>
+          <td class="col-name">tests/test_main.py::TestDiscountUpdate::test_update_discount_invalid_product</td>
+          <td class="col-duration">0.47</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="log">self = &lt;test_main.TestDiscountUpdate object at 0x00000112EDA2DE20&gt;, test_user = &lt;db.User object at 0x00000112EDC80B00&gt;<br/><br/>    def test_update_discount_invalid_product(self, test_user):<br/>        &quot;&quot;&quot;FAIL: Invalid product ID should show error&quot;&quot;&quot;<br/>        with client as c:<br/>            c.post(&quot;/login&quot;, data={&quot;email&quot;: &quot;test@example.com&quot;, &quot;password&quot;: &quot;password123&quot;})<br/>            response = c.post(&quot;/updatediscount&quot;, data={<br/>                &quot;product_id&quot;: 9999,<br/>                &quot;discount&quot;: 30<br/>            })<br/>            assert response.status_code == 200<br/>&gt;           assert b&quot;not found&quot; in response.content.lower()<br/><span class="error">E           assert b&#x27;not found&#x27; in b&#x27;&lt;!doctype html&gt;\n&lt;html lang=&quot;en&quot;&gt;\n&lt;head&gt;\n    &lt;meta charset=&quot;utf-8&quot;&gt;\n    &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1.0&quot;&gt;\n    &lt;title&gt;discount page&lt;/title&gt;\n    \n    &lt;link href=&quot;https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css&quot; rel=&quot;stylesheet&quot;\n        integrity=&quot;sha384-sril4kxilfvy47j16cr9zwb07vp4j8+lh7qkqnuqkuiavnwlzen8te5ybujzqjlb&quot; crossorigin=&quot;anonymous&quot;&gt;    \n    &lt;link href=&quot;http://testserver/static/style.css&quot; rel=&quot;stylesheet&quot;&gt;\n&lt;/head&gt;\n&lt;body&gt;\n    &lt;header class=&quot;app-header&quot;&gt;\n        &lt;h2&gt;update product discount&lt;/h2&gt;\n        &lt;button type=&quot;button&quot; class=&quot;logout-btn&quot;&gt; &lt;a href=&quot;/logout&quot; style=&quot;text-decoration: none; color: wheat;&quot;&gt;logout &lt;/a&gt;&lt;/button&gt;\n    &lt;/header&gt;\n\n    &lt;div class=&quot;form-wrapper&quot;&gt;\n        &lt;div class=&quot;form-card&quot;&gt;\n            \n                &lt;p class=&quot;message&quot; style=&quot;color:red&quot;&gt;no product found&lt;/p&gt;\n            \n            &lt;form method=&quot;post&quot; action=&quot;/updatediscount&quot;&gt;\n                &lt;div class=&quot;mb-3&quot;&gt;\n                    &lt;button type=&quot;url&quot; class=&quot;btn-back&quot;&gt;\n                    &lt;a href=&quot;/products&quot; style=&quot;text-decoration: none; color: aliceblue;&quot;&gt;\n                         \xe2\x86\x90 go back\n                   \n                    &lt;/a&gt;\n                    &lt;/button&gt;\n                &lt;/div&gt;\n                &lt;label for=&quot;product_id&quot;&gt;product id&lt;/label&gt;\n                &lt;input name=&quot;product_id&quot; id=&quot;product_id&quot; type=&quot;number&quot; class=&quot;form-control&quot; placeholder=&quot;enter product id&quot; required&gt;\n\n                &lt;label for=&quot;discount&quot;&gt;new discount&lt;/label&gt;\n                &lt;input name=&quot;discount&quot; id=&quot;discount&quot; type=&quot;number&quot; class=&quot;form-control&quot; placeholder=&quot;enter discount (%)&quot; required&gt;\n\n                &lt;button type=&quot;submit&quot; class=&quot;btn-main&quot;&gt;submit&lt;/button&gt;\n            &lt;/form&gt;\n        &lt;/div&gt;\n    &lt;/div&gt;\n&lt;/body&gt;\n&lt;/html&gt;&#x27;</span><br/><span class="error">E            +  where b&#x27;&lt;!doctype html&gt;\n&lt;html lang=&quot;en&quot;&gt;\n&lt;head&gt;\n    &lt;meta charset=&quot;utf-8&quot;&gt;\n    &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1.0&quot;&gt;\n    &lt;title&gt;discount page&lt;/title&gt;\n    \n    &lt;link href=&quot;https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css&quot; rel=&quot;stylesheet&quot;\n        integrity=&quot;sha384-sril4kxilfvy47j16cr9zwb07vp4j8+lh7qkqnuqkuiavnwlzen8te5ybujzqjlb&quot; crossorigin=&quot;anonymous&quot;&gt;    \n    &lt;link href=&quot;http://testserver/static/style.css&quot; rel=&quot;stylesheet&quot;&gt;\n&lt;/head&gt;\n&lt;body&gt;\n    &lt;header class=&quot;app-header&quot;&gt;\n        &lt;h2&gt;update product discount&lt;/h2&gt;\n        &lt;button type=&quot;button&quot; class=&quot;logout-btn&quot;&gt; &lt;a href=&quot;/logout&quot; style=&quot;text-decoration: none; color: wheat;&quot;&gt;logout &lt;/a&gt;&lt;/button&gt;\n    &lt;/header&gt;\n\n    &lt;div class=&quot;form-wrapper&quot;&gt;\n        &lt;div class=&quot;form-card&quot;&gt;\n            \n                &lt;p class=&quot;message&quot; style=&quot;color:red&quot;&gt;no product found&lt;/p&gt;\n            \n            &lt;form method=&quot;post&quot; action=&quot;/updatediscount&quot;&gt;\n                &lt;div class=&quot;mb-3&quot;&gt;\n                    &lt;button type=&quot;url&quot; class=&quot;btn-back&quot;&gt;\n                    &lt;a href=&quot;/products&quot; style=&quot;text-decoration: none; color: aliceblue;&quot;&gt;\n                         \xe2\x86\x90 go back\n                   \n                    &lt;/a&gt;\n                    &lt;/button&gt;\n                &lt;/div&gt;\n                &lt;label for=&quot;product_id&quot;&gt;product id&lt;/label&gt;\n                &lt;input name=&quot;product_id&quot; id=&quot;product_id&quot; type=&quot;number&quot; class=&quot;form-control&quot; placeholder=&quot;enter product id&quot; required&gt;\n\n                &lt;label for=&quot;discount&quot;&gt;new discount&lt;/label&gt;\n                &lt;input name=&quot;discount&quot; id=&quot;discount&quot; type=&quot;number&quot; class=&quot;form-control&quot; placeholder=&quot;enter discount (%)&quot; required&gt;\n\n                &lt;button type=&quot;submit&quot; class=&quot;btn-main&quot;&gt;submit&lt;/button&gt;\n            &lt;/form&gt;\n        &lt;/div&gt;\n    &lt;/div&gt;\n&lt;/body&gt;\n&lt;/html&gt;&#x27; = &lt;built-in method lower of bytes object at 0x00000112EC284D60&gt;()</span><br/><span class="error">E            +    where &lt;built-in method lower of bytes object at 0x00000112EC284D60&gt; = b&#x27;&lt;!DOCTYPE html&gt;\n&lt;html lang=&quot;en&quot;&gt;\n&lt;head&gt;\n    &lt;meta charset=&quot;UTF-8&quot;&gt;\n    &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1.0&quot;&gt;\n    &lt;title&gt;Discount Page&lt;/title&gt;\n    \n    &lt;link href=&quot;https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css&quot; rel=&quot;stylesheet&quot;\n        integrity=&quot;sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB&quot; crossorigin=&quot;anonymous&quot;&gt;    \n    &lt;link href=&quot;http://testserver/static/style.css&quot; rel=&quot;stylesheet&quot;&gt;\n&lt;/head&gt;\n&lt;body&gt;\n    &lt;header class=&quot;app-header&quot;&gt;\n        &lt;h2&gt;Update Product Discount&lt;/h2&gt;\n        &lt;button type=&quot;button&quot; class=&quot;logout-btn&quot;&gt; &lt;a href=&quot;/logout&quot; style=&quot;text-decoration: none; color: wheat;&quot;&gt;Logout &lt;/a&gt;&lt;/button&gt;\n    &lt;/header&gt;\n\n    &lt;div class=&quot;form-wrapper&quot;&gt;\n        &lt;div class=&quot;form-card&quot;&gt;\n            \n                &lt;p class=&quot;message&quot; style=&quot;color:red&quot;&gt;No product found&lt;/p&gt;\n            \n            &lt;form method=&quot;POST&quot; action=&quot;/updatediscount&quot;&gt;\n                &lt;div class=&quot;mb-3&quot;&gt;\n                    &lt;button type=&quot;url&quot; class=&quot;btn-back&quot;&gt;\n                    &lt;a href=&quot;/products&quot; style=&quot;text-decoration: none; color: aliceblue;&quot;&gt;\n                         \xe2\x86\x90 Go back\n                   \n                    &lt;/a&gt;\n                    &lt;/button&gt;\n                &lt;/div&gt;\n                &lt;label for=&quot;product_id&quot;&gt;Product Id&lt;/label&gt;\n                &lt;input name=&quot;product_id&quot; id=&quot;product_id&quot; type=&quot;number&quot; class=&quot;form-control&quot; placeholder=&quot;Enter Product ID&quot; required&gt;\n\n                &lt;label for=&quot;discount&quot;&gt;New Discount&lt;/label&gt;\n                &lt;input name=&quot;discount&quot; id=&quot;discount&quot; type=&quot;number&quot; class=&quot;form-control&quot; placeholder=&quot;Enter Discount (%)&quot; required&gt;\n\n                &lt;button type=&quot;submit&quot; class=&quot;btn-main&quot;&gt;Submit&lt;/button&gt;\n            &lt;/form&gt;\n        &lt;/div&gt;\n    &lt;/div&gt;\n&lt;/body&gt;\n&lt;/html&gt;&#x27;.lower</span><br/><span class="error">E            +      where b&#x27;&lt;!DOCTYPE html&gt;\n&lt;html lang=&quot;en&quot;&gt;\n&lt;head&gt;\n    &lt;meta charset=&quot;UTF-8&quot;&gt;\n    &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1.0&quot;&gt;\n    &lt;title&gt;Discount Page&lt;/title&gt;\n    \n    &lt;link href=&quot;https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css&quot; rel=&quot;stylesheet&quot;\n        integrity=&quot;sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB&quot; crossorigin=&quot;anonymous&quot;&gt;    \n    &lt;link href=&quot;http://testserver/static/style.css&quot; rel=&quot;stylesheet&quot;&gt;\n&lt;/head&gt;\n&lt;body&gt;\n    &lt;header class=&quot;app-header&quot;&gt;\n        &lt;h2&gt;Update Product Discount&lt;/h2&gt;\n        &lt;button type=&quot;button&quot; class=&quot;logout-btn&quot;&gt; &lt;a href=&quot;/logout&quot; style=&quot;text-decoration: none; color: wheat;&quot;&gt;Logout &lt;/a&gt;&lt;/button&gt;\n    &lt;/header&gt;\n\n    &lt;div class=&quot;form-wrapper&quot;&gt;\n        &lt;div class=&quot;form-card&quot;&gt;\n            \n                &lt;p class=&quot;message&quot; style=&quot;color:red&quot;&gt;No product found&lt;/p&gt;\n            \n            &lt;form method=&quot;POST&quot; action=&quot;/updatediscount&quot;&gt;\n                &lt;div class=&quot;mb-3&quot;&gt;\n                    &lt;button type=&quot;url&quot; class=&quot;btn-back&quot;&gt;\n                    &lt;a href=&quot;/products&quot; style=&quot;text-decoration: none; color: aliceblue;&quot;&gt;\n                         \xe2\x86\x90 Go back\n                   \n                    &lt;/a&gt;\n                    &lt;/button&gt;\n                &lt;/div&gt;\n                &lt;label for=&quot;product_id&quot;&gt;Product Id&lt;/label&gt;\n                &lt;input name=&quot;product_id&quot; id=&quot;product_id&quot; type=&quot;number&quot; class=&quot;form-control&quot; placeholder=&quot;Enter Product ID&quot; required&gt;\n\n                &lt;label for=&quot;discount&quot;&gt;New Discount&lt;/label&gt;\n                &lt;input name=&quot;discount&quot; id=&quot;discount&quot; type=&quot;number&quot; class=&quot;form-control&quot; placeholder=&quot;Enter Discount (%)&quot; required&gt;\n\n                &lt;button type=&quot;submit&quot; class=&quot;btn-main&quot;&gt;Submit&lt;/button&gt;\n            &lt;/form&gt;\n        &lt;/div&gt;\n    &lt;/div&gt;\n&lt;/body&gt;\n&lt;/html&gt;&#x27; = &lt;Response [200 OK]&gt;.content</span><br/><br/>tests\test_main.py:606: AssertionError<br/></div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestAuthentication::test_login_page_loads</td>
+          <td class="col-duration">0.06</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestAuthentication::test_login_success</td>
+          <td class="col-duration">0.50</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestAuthentication::test_login_invalid_email_format</td>
+          <td class="col-duration">0.05</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestAuthentication::test_login_nonexistent_user</td>
+          <td class="col-duration">0.07</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestAuthentication::test_login_wrong_password</td>
+          <td class="col-duration">0.47</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestAuthentication::test_login_empty_fields</td>
+          <td class="col-duration">0.06</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestRegistration::test_register_page_loads</td>
+          <td class="col-duration">0.06</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestRegistration::test_register_success</td>
+          <td class="col-duration">0.26</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestRegistration::test_register_invalid_email</td>
+          <td class="col-duration">0.05</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestRegistration::test_register_existing_user</td>
+          <td class="col-duration">0.26</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestRegistration::test_register_short_password</td>
+          <td class="col-duration">0.05</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestPasswordReset::test_forget_password_page_loads</td>
+          <td class="col-duration">0.06</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestPasswordReset::test_password_update_success</td>
+          <td class="col-duration">0.67</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestPasswordReset::test_password_update_nonexistent_email</td>
+          <td class="col-duration">0.05</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestPasswordReset::test_password_update_same_password</td>
+          <td class="col-duration">0.47</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestPasswordReset::test_password_update_short_password</td>
+          <td class="col-duration">0.47</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestProducts::test_products_home_page</td>
+          <td class="col-duration">0.06</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestProducts::test_add_product_page_authenticated</td>
+          <td class="col-duration">0.48</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestProducts::test_add_product_page_unauthenticated</td>
+          <td class="col-duration">0.06</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestProducts::test_add_product_success</td>
+          <td class="col-duration">0.49</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestProducts::test_add_product_missing_fields</td>
+          <td class="col-duration">0.47</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestProducts::test_add_product_invalid_discount</td>
+          <td class="col-duration">0.47</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestProducts::test_add_duplicate_product</td>
+          <td class="col-duration">0.48</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestOrders::test_create_order_success</td>
+          <td class="col-duration">0.49</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestOrders::test_create_order_invalid_product</td>
+          <td class="col-duration">0.47</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestOrders::test_create_order_zero_quantity</td>
+          <td class="col-duration">0.49</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestOrders::test_create_order_negative_quantity</td>
+          <td class="col-duration">0.48</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestOrders::test_view_orders</td>
+          <td class="col-duration">0.47</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestOrders::test_view_orders_unauthorized</td>
+          <td class="col-duration">0.68</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestPayment::test_payment_page_without_checkout</td>
+          <td class="col-duration">0.47</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestPayment::test_start_checkout_success</td>
+          <td class="col-duration">0.48</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestPayment::test_payment_cod_success</td>
+          <td class="col-duration">0.57</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestPayment::test_payment_online_success</td>
+          <td class="col-duration">0.51</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestPayment::test_payment_without_orders</td>
+          <td class="col-duration">0.47</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestOrderCancellation::test_cancel_order_success</td>
+          <td class="col-duration">0.50</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestOrderCancellation::test_cancel_paid_order</td>
+          <td class="col-duration">0.48</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestOrderCancellation::test_cancel_nonexistent_order</td>
+          <td class="col-duration">0.48</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestDeliveryUpdate::test_update_delivery_success</td>
+          <td class="col-duration">0.49</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestDiscountUpdate::test_update_discount_page_loads</td>
+          <td class="col-duration">0.47</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestDiscountUpdate::test_update_discount_success</td>
+          <td class="col-duration">0.49</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestDiscountUpdate::test_update_discount_invalid_range</td>
+          <td class="col-duration">0.48</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestDiscountUpdate::test_update_discount_boundary_low</td>
+          <td class="col-duration">0.49</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestDiscountUpdate::test_update_discount_boundary_high</td>
+          <td class="col-duration">0.48</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestLogout::test_logout_success</td>
+          <td class="col-duration">0.47</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestProductManager::test_product_manager_page</td>
+          <td class="col-duration">0.49</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestProductManager::test_product_manager_unauthorized</td>
+          <td class="col-duration">0.68</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestCategory::test_category_page</td>
+          <td class="col-duration">0.48</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestCategory::test_category_unauthorized</td>
+          <td class="col-duration">0.68</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestUtilityFunctions::test_hash_password</td>
+          <td class="col-duration">0.26</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestUtilityFunctions::test_verify_password_correct</td>
+          <td class="col-duration">0.46</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestUtilityFunctions::test_verify_password_incorrect</td>
+          <td class="col-duration">0.45</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody>
+      <tbody class="passed results-table-row">
+        <tr>
+          <td class="col-result">Passed</td>
+          <td class="col-name">tests/test_main.py::TestUtilityFunctions::test_hash_password_too_long</td>
+          <td class="col-duration">0.06</td>
+          <td class="col-links"></td></tr>
+        <tr>
+          <td class="extra" colspan="4">
+            <div class="empty log">No log output captured.</div></td></tr></tbody></table></body></html>
